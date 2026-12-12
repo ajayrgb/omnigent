@@ -1,0 +1,95 @@
+# Warm nodes: spare runner-sized capacity plus a pre-pulled runner image on
+# every runner node. Cluster-scoped, so they serve every tenant namespace.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: omnigent-placeholder
+value: -10
+preemptionPolicy: Never
+globalDefault: false
+description: "Headroom pods that real runner Pods preempt."
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omnigent-warm-nodes
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Replicas set the warm headroom. Requests, selector and tolerations must
+# match one runner Pod (sandbox.acme_k8s.resources / node_selector / tolerations).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omnigent-placeholder
+  namespace: omnigent-warm-nodes
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: omnigent-placeholder}
+  template:
+    metadata:
+      labels: {app: omnigent-placeholder}
+    spec:
+      priorityClassName: omnigent-placeholder
+      terminationGracePeriodSeconds: 0
+      automountServiceAccountToken: false
+      nodeSelector:
+        omnigent.example.com/pool: runners
+      tolerations:
+        - {key: omnigent.example.com/runners, operator: Exists, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65535
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+---
+# Pulls the runner image onto each runner node as it joins. Roll this to a new
+# tag BEFORE bumping sandbox.acme_k8s.image.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: omnigent-image-prepull
+  namespace: omnigent-warm-nodes
+spec:
+  selector:
+    matchLabels: {app: omnigent-image-prepull}
+  template:
+    metadata:
+      labels: {app: omnigent-image-prepull}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        omnigent.example.com/pool: runners
+      tolerations:
+        - {key: omnigent.example.com/runners, operator: Exists, effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000660000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: prepull
+          image: registry.example.com/omnigent-host:1.2.3
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests: {cpu: 1m, memory: 8Mi}
+          securityContext:
+            runAsUser: 65535
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}

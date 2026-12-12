@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omnigent-acme-k8s"
+version = "0.1.0"
+description = "Per-user Kubernetes namespaces, idle reclaim and warm nodes as an Omnigent sandbox provider"
+requires-python = ">=3.12"
+# The launcher subclasses private KubernetesSandboxLauncher seams
+# (_resolve_namespace, _create_workload); tests/test_contract.py pins them.
+dependencies = ["omnigent[kubernetes]>=0.26.0.dev0,<0.27", "pydantic>=2"]
+
+[project.entry-points."omnigent.sandbox_providers"]
+acme_k8s = "omnigent.community.sandbox.acme_k8s:contribution"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["omnigent.community.sandbox.acme_k8s*"]
+namespaces = true

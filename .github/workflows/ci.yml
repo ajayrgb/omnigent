@@ -214,6 +214,13 @@ jobs:
           uv pip install --python .venv/bin/python --no-deps -e examples/sandbox-profile-provider
           uv run --no-sync pytest examples/sandbox-profile-provider/tests -q --reruns 0
 
+      - name: Test installed tenant namespace provider example
+        if: ${{ !cancelled() && matrix.group == 'server-rest' }}
+        run: |
+          trap 'uv pip uninstall --python .venv/bin/python omnigent-acme-k8s' EXIT
+          uv pip install --python .venv/bin/python --no-deps -e examples/k8s-tenant-namespace-provider
+          uv run --no-sync pytest examples/k8s-tenant-namespace-provider/tests -q --reruns 0
+
       - name: Stage coverage data for upload
         if: always()
         shell: bash

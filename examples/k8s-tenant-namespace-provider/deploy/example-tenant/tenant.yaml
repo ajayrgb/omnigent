@@ -1,0 +1,63 @@
+# External mode: one copy per user. Replace every "omnigent-u-alice" and the
+# tenant label value with the output of
+#   python -c "from omnigent.community.sandbox.acme_k8s.naming import owner_slug, tenant_namespace; o='<owner>'; print(tenant_namespace(o, 'omnigent-u-{owner}'), owner_slug(o))"
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omnigent-u-alice
+  labels:
+    omnigent.ai/tenant: alice
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: omnigent-runner
+  namespace: omnigent-u-alice
+  labels:
+    omnigent.ai/tenant: alice
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: omnigent-tenant-sandbox-manager
+  namespace: omnigent-u-alice
+  labels:
+    omnigent.ai/tenant: alice
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: omnigent-tenant-sandbox-manager
+subjects:
+  - kind: ServiceAccount
+    name: omnigent-server
+    namespace: omnigent
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: omnigent-tenant-quota
+  namespace: omnigent-u-alice
+  labels:
+    omnigent.ai/tenant: alice
+spec:
+  hard:
+    requests.cpu: "8"
+    requests.memory: 32Gi
+    pods: "10"
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: omnigent-u-alice
+  labels:
+    omnigent.ai/tenant: alice
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+# The credentials Secret named by secret_name must also exist here, unless
+# credentials_secret_sync: true copies it from the server namespace.

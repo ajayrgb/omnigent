@@ -1,0 +1,6 @@
+# Apply in both external and server mode.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - clusterrole-sandbox-manager.yaml
+  - clusterrole-namespace-reader.yaml

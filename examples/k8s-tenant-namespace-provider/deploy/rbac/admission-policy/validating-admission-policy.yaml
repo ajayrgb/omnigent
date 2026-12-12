@@ -1,0 +1,41 @@
+# Optional (Kubernetes 1.30+): the server's ServiceAccount may only create
+# tenant objects inside namespaces labelled omnigent.ai/tenant, and may only
+# create namespaces that carry that label. It also blocks that ServiceAccount
+# from creating these kinds in unlabelled namespaces for any other reason.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: omnigent-tenant-creates
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["namespaces", "serviceaccounts", "resourcequotas", "secrets"]
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["rolebindings"]
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["networkpolicies"]
+  matchConditions:
+    - name: omnigent-server-only
+      expression: "request.userInfo.username == 'system:serviceaccount:omnigent:omnigent-server'"
+  validations:
+    - expression: >-
+        request.resource.resource == 'namespaces'
+        ? has(object.metadata.labels) && 'omnigent.ai/tenant' in object.metadata.labels
+        : has(namespaceObject.metadata.labels) && 'omnigent.ai/tenant' in namespaceObject.metadata.labels
+      message: "omnigent-server may only create tenant objects in namespaces labelled omnigent.ai/tenant"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: omnigent-tenant-creates
+spec:
+  policyName: omnigent-tenant-creates
+  validationActions: ["Deny"]
